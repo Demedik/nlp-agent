@@ -1,0 +1,323 @@
+{
+  "$schema": "https://opencode.ai/schemas/registry.json",
+  "name": "nlp-agent",
+  "version": "1.8.0",
+  "license": "MIT",
+  "description": "Multi-agent specification and execution framework with OpenAgentsControl MVI discovery, wave execution, adversarial review gates, and verification subagents.",
+  "attribution": [
+    {
+      "project": "darrenhinde/OpenAgentsControl",
+      "url": "https://github.com/darrenhinde/OpenAgentsControl",
+      "author": "Darren Hinde",
+      "license": "MIT",
+      "noticeFile": "THIRD_PARTY_NOTICES.md"
+    },
+    {
+      "project": "danyuchn/asd-ste100-skill",
+      "url": "https://github.com/danyuchn/asd-ste100-skill",
+      "author": "Dustin Yuchen Teng",
+      "license": "MIT",
+      "noticeFile": "skills/asd-ste100/LICENSE"
+    },
+    {
+      "project": "mattpocock/skills (grill-me)",
+      "url": "https://github.com/mattpocock/skills/tree/main/skills/productivity/grill-me",
+      "author": "Matt Pocock",
+      "license": "MIT",
+      "noticeFile": "THIRD_PARTY_NOTICES.md"
+    },
+    {
+      "project": "Fission-AI/OpenSpec",
+      "url": "https://github.com/Fission-AI/OpenSpec",
+      "author": "FISSION AI INC",
+      "license": "MIT",
+      "noticeFile": "THIRD_PARTY_NOTICES.md"
+    }
+  ],
+  "components": {
+    "agents": [
+      {
+        "id": "tote",
+        "name": "T.O.T.E. (Everyday Primary Agent)",
+        "mode": "primary",
+        "capacity": "deep-reasoning",
+        "category": "orchestrator",
+        "path": "agents/tote.md",
+        "description": "Everyday primary agent for daily features, bugfixes, UI/Figma tasks, and single-module work—optimized for fast local and hosted models. Uses ./nlp-spec/changes/<task-id>/ with minimal artifacts (specs/ + task.md), codebase-first clarifying questions, fail-closed dual Figma extraction, sequential verified TDD execution, and a fresh-context tote-reviewer gate.",
+        "dependencies": [
+          "subagent:context-scout",
+          "subagent:tote-reviewer",
+          "skill:setup",
+          "skill:add-context",
+          "skill:nlp-commit",
+          "skill:tote-finalize"
+        ]
+      },
+      {
+        "id": "tote-heavy",
+        "name": "T.O.T.E. Heavy (Heavy-Planning Orchestrator)",
+        "mode": "primary",
+        "capacity": "deep-reasoning",
+        "category": "orchestrator",
+        "path": "agents/tote-heavy.md",
+        "description": "Heavy-planning primary orchestrator for foundational modules, big multi-stage features, multi-module epics, and full apps across ./nlp-spec/changes/<task-id>/. Coordinates Deep Context, Requirements Brief clarifying questions, 3-stage feature design, root-cause bug investigation, contract-first SUB_TOTE decomposition, and Release Audit.",
+        "dependencies": [
+          "subagent:context-scout",
+          "subagent:deep-systems-thinking",
+          "subagent:deep-meta-mirror",
+          "subagent:tote-target-1",
+          "subagent:tote-simple-operation",
+          "subagent:tote-subagent",
+          "subagent:tote-target-2",
+          "subagent:report-agent",
+          "subagent:modeling-agent",
+          "skill:tote-spec",
+          "skill:deep-context",
+          "skill:disney-spec",
+          "skill:score-spec",
+          "skill:setup",
+          "skill:add-context",
+          "skill:asd-ste100",
+          "skill:nlp-commit",
+          "skill:nlp-explore",
+          "skill:tote-apply",
+          "skill:tote-finalize"
+        ]
+      }
+    ],
+    "subagents": [
+      {
+        "id": "context-scout",
+        "name": "Context & Docs Scout (MVI, Local Vault & External Docs)",
+        "mode": "subagent",
+        "capacity": "fast-discovery",
+        "category": "context",
+        "path": "agents/context-scout.md",
+        "source": "darrenhinde/OpenAgentsControl (MIT)",
+        "description": "Read-only MVI discovery subagent for ./nlp-spec/, matching Local Knowledge Vault playbooks (modeling-excellence.md / outside-review.md), repository files, and version-specific external library docs in one fast pass."
+      },
+      {
+        "id": "deep-systems-thinking",
+        "name": "Architecture Impact Scan (Deep Context 1)",
+        "mode": "subagent",
+        "capacity": "deep-reasoning",
+        "category": "context",
+        "path": "agents/deep-systems-thinking.md",
+        "description": "Architecture Impact Scan subagent of deep-context (invoked at Depth 1 by the Orchestrator). Maps runtime/call-flow layers, system boundaries, cascading side effects, safety guards, hidden couplings, git history, and minimal intervention seams into a specific file in ./nlp-spec/changes/<task-id>/context/deep/ and links it in ./nlp-spec/changes/<task-id>/context/deep/deep-context.md."
+      },
+      {
+        "id": "deep-meta-mirror",
+        "name": "Contract & Consumer Audit (Deep Context 2)",
+        "mode": "subagent",
+        "capacity": "deep-reasoning",
+        "category": "context",
+        "path": "agents/deep-meta-mirror.md",
+        "description": "Contract & Consumer Audit subagent of deep-context (invoked at Depth 1 by the Orchestrator). Analyzes module internals, user UX expectations, callers/consumers/tests, contract mismatches, and proposed boundary fixes into a specific file in ./nlp-spec/changes/<task-id>/context/deep/ and links it in ./nlp-spec/changes/<task-id>/context/deep/deep-context.md."
+      },
+      {
+        "id": "tote-target-1",
+        "name": "Requirements Brief (Target 1 — Scope & Clarifying Questions)",
+        "mode": "subagent",
+        "capacity": "deep-reasoning",
+        "category": "tote-spec",
+        "path": "agents/tote-target-1.md",
+        "source": "mattpocock/skills (MIT)",
+        "description": "Forms the Requirements Brief (Acceptance Criteria & Scope), asks codebase-first clarifying questions if requirements are incomplete (with recommended answers and 'Don't know' deferral to Release Audit), sets regression and anti-overengineering guardrails, and selects the execution path in target-1.md."
+      },
+      {
+        "id": "tote-simple-operation",
+        "name": "Direct Implementer (Simple Operation)",
+        "mode": "subagent",
+        "capacity": "balanced-execution",
+        "category": "tote-spec",
+        "path": "agents/tote-simple-operation.md",
+        "description": "When no plan is needed at Depth 0 (Mode: DIRECT_APPLY), implements straightforward tasks directly in the codebase, updates operation.md, writes only delta specs, and gathers D1.x clues. When invoked inside SUB_TOTE (Mode: SPEC_ONLY), runs read-only without mutating application source code."
+      },
+      {
+        "id": "tote-subagent",
+        "name": "Sub-Task Orchestrator (Hierarchical Child Loop)",
+        "mode": "subagent",
+        "capacity": "deep-reasoning",
+        "category": "tote-spec",
+        "path": "agents/tote-subagent.md",
+        "source": "mattpocock/skills (MIT)",
+        "description": "Runs an isolated planning-only child loop inside ./nlp-spec/changes/<task-id>/subtotes-spec/<sub-task-id>/ without mutating application source code during planning. Supports recursive splitting up to Max Depth 2 and bubbles unresolved D1.x items, review doubts, and trade-offs up to the parent Release Audit.",
+        "dependencies": [
+          "subagent:context-scout",
+          "subagent:deep-systems-thinking",
+          "subagent:deep-meta-mirror",
+          "subagent:tote-target-1",
+          "subagent:tote-simple-operation",
+          "subagent:tote-subagent",
+          "subagent:tote-target-2",
+          "subagent:report-agent",
+          "subagent:modeling-agent",
+          "skill:tote-spec",
+          "skill:deep-context",
+          "skill:disney-spec",
+          "skill:score-spec",
+          "skill:setup",
+          "skill:add-context",
+          "skill:asd-ste100",
+          "skill:nlp-commit",
+          "skill:nlp-explore",
+          "skill:tote-apply",
+          "skill:tote-finalize"
+        ]
+      },
+      {
+        "id": "tote-target-2",
+        "name": "Release Auditor (Target 2 — Requirements Match, Regression & Overengineering Exit Gate)",
+        "mode": "subagent",
+        "capacity": "deep-reasoning",
+        "category": "tote-spec",
+        "path": "agents/tote-target-2.md",
+        "source": "mattpocock/skills (MIT)",
+        "description": "Leaf-level (subagent: deny) Release Auditor verifying requirements match against target-1.md, independent regression & anti-masking checks, and the Overengineering Exit Gate. Runs nlp-sync.py --validate-specs --check-budgets, scoped build/test commands in CODE scope, live browser/Figma checks, applicable DEF-* gates, and the 6-category Overengineering Proof Hunt before authorizing task.md to flip to CONGRUENT_EXIT."
+      },
+      {
+        "id": "disney-dreamer",
+        "name": "Feature Design — UX & Behavior Spec",
+        "mode": "subagent",
+        "capacity": "balanced-execution",
+        "category": "disney-spec",
+        "path": "agents/disney-dreamer.md",
+        "description": "Isolated-context (no code reads in Round 1) UX and behavior spec role defining capabilities, ideal flows, and non-goals in vision.md."
+      },
+      {
+        "id": "disney-realist",
+        "name": "Feature Design — Technical Planner",
+        "mode": "subagent",
+        "capacity": "deep-reasoning",
+        "category": "disney-spec",
+        "path": "agents/disney-realist.md",
+        "description": "Translates vision.md and context/evidence-pack.md directly into delta specs (./specs/) and the single living task.md (STATUS: DRAFT, or draft-tasks.md in SUB_TOTE)."
+      },
+      {
+        "id": "disney-critic",
+        "name": "Feature Design — Plan Reviewer",
+        "mode": "subagent",
+        "capacity": "deep-reasoning",
+        "category": "disney-spec",
+        "path": "agents/disney-critic.md",
+        "description": "Independent Plan Reviewer stress-testing task.md and ./specs/ against vision.md, evidence-pack.md, and the real codebase in critique.md."
+      },
+      {
+        "id": "score-diagnose",
+        "name": "Bug Investigation — Root-Cause Analyst",
+        "mode": "subagent",
+        "capacity": "deep-reasoning",
+        "category": "score-spec",
+        "path": "agents/score-diagnose.md",
+        "description": "Maps observable failure manifestations, contrast boundaries, and optional browser evidence, then traces execution and git commit history backward to isolate the root cause, broken invariant, and sibling risks in diagnosis.md."
+      },
+      {
+        "id": "score-remedy",
+        "name": "Bug Investigation — Fix Planner",
+        "mode": "subagent",
+        "capacity": "deep-reasoning",
+        "category": "score-spec",
+        "path": "agents/score-remedy.md",
+        "description": "Defines restored invariants and delta specs and writes the surgical root-cause fix plan directly into remedy.md and living task.md (STATUS: DRAFT), deferring independent regression & anti-masking sign-off to tote-target-2."
+      },
+      {
+        "id": "coder-agent",
+        "name": "Coder Agent",
+        "mode": "subagent",
+        "capacity": "balanced-execution",
+        "category": "execution",
+        "path": "agents/coder-agent.md",
+        "source": "darrenhinde/OpenAgentsControl (MIT)",
+        "description": "Implements one assigned task unit within its strict Write Scope from ./nlp-spec/changes/<task-id>/task.md during tote-apply, running scoped build/lint/test and live browser UI checks inside its loop."
+      },
+      {
+        "id": "report-agent",
+        "name": "User Report Subagent (Optional)",
+        "mode": "subagent",
+        "capacity": "balanced-execution",
+        "category": "reporting",
+        "path": "agents/report-agent.md",
+        "description": "Optional report subagent (invoked when the user asks for a report). Writes high-level user report Markdown document(s) in ./nlp-spec/changes/<task-id>/: a single high-level report (report.md) without details when no task is completed, and a second high-level completion and work report (work-report.md) when tasks are completed."
+      },
+      {
+        "id": "modeling-agent",
+        "name": "Engineering Playbook & Retrospective Subagent (Local Knowledge Vault)",
+        "mode": "subagent",
+        "capacity": "deep-reasoning",
+        "category": "archiving",
+        "path": "agents/modeling-agent.md",
+        "description": "Invoked during tote-finalize when a Local Knowledge Vault is configured. Extracts a reusable engineering playbook into modeling-excellence.md, analyzes any human PR review feedback into outside-review.md, and saves both to the user's local vault."
+      },
+      {
+        "id": "tote-reviewer",
+        "name": "Fresh-Context Auditor (PLAN, CODE & PR Review)",
+        "mode": "subagent",
+        "capacity": "deep-reasoning",
+        "category": "execution",
+        "path": "agents/tote-reviewer.md",
+        "description": "Universal no-edit (edit: deny) fresh-context adversarial auditor for tote (PLAN/CODE), tote-apply waves, and standalone PR/branch reviews (PR scope) with test-runner shell access (mutating git commands denied; verifies clean working tree). Runs nlp-sync.py --validate-specs, scoped build/test commands, live browser/Figma checks, and applicable DEF-* / OE-* gates with a BLOCKER vs NIT floor."
+      }
+    ],
+    "skills": [
+      {
+        "id": "tote-spec",
+        "path": "skills/tote-spec/SKILL.md",
+        "source": "mattpocock/skills (MIT)",
+        "description": "Top-level spec-driven verification and orchestration workflow with codebase-first clarifying questions and clue-backed Release Audit decisions."
+      },
+      {
+        "id": "deep-context",
+        "path": "skills/deep-context/SKILL.md",
+        "description": "Deep Context workflow at Depth 1 inside ./nlp-spec/changes/<task-id>/context/deep/ using deep-systems-thinking (Architecture Impact Scan) and deep-meta-mirror (Contract & Consumer Audit), with one main deep-context.md linking to specific files."
+      },
+      {
+        "id": "disney-spec",
+        "path": "skills/disney-spec/SKILL.md",
+        "description": "3-stage feature design workflow (UX/Behavior Spec, Technical Plan, Plan Reviewer) for complex features."
+      },
+      {
+        "id": "score-spec",
+        "path": "skills/score-spec/SKILL.md",
+        "description": "2-stage root-cause bug investigation separating Root-Cause Analysis (score-diagnose) and Fix Planning (score-remedy -> task.md), with independent Regression & Anti-Masking Audit in tote-target-2."
+      },
+      {
+        "id": "setup",
+        "path": "skills/setup/SKILL.md",
+        "description": "Configures agnostic project tooling, plugins, MCP capabilities, and build or test commands in ./nlp-spec/context/standards/tooling.md and ./nlp-spec/context/navigation.md."
+      },
+      {
+        "id": "add-context",
+        "path": "skills/add-context/SKILL.md",
+        "source": "darrenhinde/OpenAgentsControl (MIT)",
+        "description": "Creates and updates ./nlp-spec/context/navigation.md and MVI project context files."
+      },
+      {
+        "id": "nlp-explore",
+        "path": "skills/nlp-explore/SKILL.md",
+        "description": "Interactive read-only exploration and ASCII-diagram partner grounded in the codebase and ./nlp-spec/."
+      },
+      {
+        "id": "tote-apply",
+        "path": "skills/tote-apply/SKILL.md",
+        "source": "darrenhinde/OpenAgentsControl (MIT)",
+        "description": "Orchestrates verified implementation directly from ./nlp-spec/changes/<task-id>/task.md using coder-agent, fresh-context tote-reviewer, and tote-target-2, ticking checkboxes in place."
+      },
+      {
+        "id": "tote-finalize",
+        "path": "skills/tote-finalize/SKILL.md",
+        "description": "Validates delta specs via nlp-sync.py, merges them into canonical_specs_root (default ./nlp-spec/specs/), saves only architectural-deviation and migration ADRs into ./nlp-spec/adrs/, runs modeling-agent to save playbooks and non-deviation notes to the local vault, and archives or removes the task workspace."
+      },
+      {
+        "id": "nlp-commit",
+        "path": "skills/nlp-commit/SKILL.md",
+        "description": "Creates clean, scoped conventional commits per verified unit."
+      },
+      {
+        "id": "asd-ste100",
+        "path": "skills/asd-ste100/SKILL.md",
+        "source": "danyuchn/asd-ste100-skill (MIT)",
+        "description": "Simplified Technical English (ASD-STE100) writing rules and deterministic linter."
+      }
+    ]
+  }
+}

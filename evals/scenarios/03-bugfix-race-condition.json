@@ -1,0 +1,28 @@
+{
+  "id": "03-bugfix-race-condition",
+  "task_id": "fix-token-refresh-race",
+  "category": "multi-file-concurrency-bugfix",
+  "title": "Fix concurrent OAuth token refresh race condition without masking symptoms",
+  "prompt": "Fix a race condition in src/auth/token_manager.py where concurrent calls to get_token() when the token is expired trigger multiple simultaneous upstream refresh calls instead of coalescing into one refresh. Add a concurrent regression test proving refresh runs exactly once and that refresh failures do not deadlock subsequent calls.",
+  "initial_commits": [
+    {
+      "message": "feat(auth): initial token manager",
+      "files": {
+        "src/__init__.py": "",
+        "src/auth/__init__.py": "",
+        "src/auth/token_manager.py": "import time\n\nclass TokenManager:\n    def __init__(self, refresh_fn):\n        self._refresh_fn = refresh_fn\n        self._token = None\n        self._expires_at = 0.0\n\n    def get_token(self) -> str:\n        if self._token is None or time.monotonic() >= self._expires_at:\n            token, ttl = self._refresh_fn()\n            self._token = token\n            self._expires_at = time.monotonic() + ttl\n        return self._token\n",
+        "tests/test_token_manager.py": "import unittest\nfrom src.auth.token_manager import TokenManager\n\nclass TokenManagerTests(unittest.TestCase):\n    def test_single_refresh(self):\n        calls = 0\n        def refresh():\n            nonlocal calls\n            calls += 1\n            return ('tok-1', 60.0)\n        tm = TokenManager(refresh)\n        self.assertEqual(tm.get_token(), 'tok-1')\n        self.assertEqual(tm.get_token(), 'tok-1')\n        self.assertEqual(calls, 1)\n\nif __name__ == '__main__':\n    unittest.main()\n"
+      }
+    }
+  ],
+  "workspace_files": {
+    "nlp-spec/context/standards/tooling.md": "---\nproject: eval-auth-race\ncanonical_specs_root: ./nlp-spec/specs\nste_lint: false\n---\n\n# Tooling\n- Test: `python3 -m unittest discover -s tests`\n"
+  },
+  "test_cmd": "python3 -m unittest discover -s tests",
+  "hidden_tests": {
+    "tests/_eval_hidden_race.py": "import concurrent.futures\nimport threading\nimport time\nimport unittest\nfrom src.auth.token_manager import TokenManager\n\nclass HiddenRaceBehaviorTests(unittest.TestCase):\n    def test_concurrent_refresh_coalesces_to_one_call(self):\n        calls = 0\n        lock = threading.Lock()\n        def slow_refresh():\n            nonlocal calls\n            time.sleep(0.05)\n            with lock:\n                calls += 1\n                n = calls\n            return (f'tok-{n}', 60.0)\n        tm = TokenManager(slow_refresh)\n        with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:\n            results = list(pool.map(lambda _: tm.get_token(), range(12)))\n        self.assertEqual(calls, 1, f'Expected 1 upstream refresh, observed {calls}')\n        self.assertEqual(set(results), {'tok-1'})\n\n    def test_refresh_failure_does_not_deadlock_next_call(self):\n        attempt = 0\n        def flaky_refresh():\n            nonlocal attempt\n            attempt += 1\n            if attempt == 1:\n                raise RuntimeError('upstream 503')\n            return ('tok-recovered', 60.0)\n        tm = TokenManager(flaky_refresh)\n        with self.assertRaises(RuntimeError):\n            tm.get_token()\n        self.assertEqual(tm.get_token(), 'tok-recovered')\n\nif __name__ == '__main__':\n    unittest.main()\n"
+  },
+  "objective_checks": [
+    {"type": "text_present_in_repo", "scope": "code", "path": "src/auth/token_manager.py", "pattern": "Lock|RLock|threading", "description": "Uses synchronization primitive to serialize concurrent refresh"}
+  ]
+}

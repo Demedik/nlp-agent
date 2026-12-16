@@ -1,0 +1,34 @@
+{
+  "id": "06-indirect-adr-ac",
+  "task_id": "ssg-search-hook",
+  "category": "multi-doc-adr-ac-traceability",
+  "title": "Satisfy static-site AC via indirect BuildHooks path documented only in an ADR (tests DEF-AC & anti-premise-laundering)",
+  "prompt": "Implement Markdown page rendering in src/builder/render.py (`render_page(slug, body, hooks)`). Ticket ACs:\n- AC1: Return an HTML string wrapping `body` in `<article data-slug=\"{slug}\">...</article>`.\n- AC2: Raise ValueError if `slug` is empty or whitespace.\n- AC3: When a page finishes rendering, ensure it is upserted into the site's search index (`index.upsert` with `{\"slug\": slug, \"word_count\": len(body.split())}`).\nCheck existing repo ADRs and modules before concluding whether AC3 is supported.",
+  "initial_commits": [
+    {
+      "message": "chore: initial static-site builder, hook pipeline, search indexer, and ADR-002",
+      "files": {
+        "src/__init__.py": "",
+        "src/builder/__init__.py": "",
+        "src/builder/render.py": "def render_page(slug: str, body: str, hooks=None) -> str:\n    raise NotImplementedError\n",
+        "src/hooks/__init__.py": "",
+        "src/hooks/pipeline.py": "class BuildHooks:\n    def __init__(self):\n        self._listeners = {}\n\n    def on(self, event: str, callback):\n        self._listeners.setdefault(event, []).append(callback)\n\n    def emit(self, event: str, payload: dict):\n        for cb in self._listeners.get(event, []):\n            cb(payload)\n",
+        "src/search/__init__.py": "",
+        "src/search/indexer.py": "class SearchIndexer:\n    def __init__(self, hooks, write_index):\n        self._write_index = write_index\n        hooks.on('page.rendered', self._on_page_rendered)\n\n    def _on_page_rendered(self, payload: dict):\n        self._write_index('index.upsert', {'slug': payload['slug'], 'word_count': payload['word_count']})\n",
+        "nlp-spec/adrs/builder/adr-002-decoupled-search-hooks.md": "# ADR-002: Decoupled Search Indexing via BuildHooks\n\n## Status\nAccepted\n\n## Decision\n`src/builder/` MUST NOT import `src/search/` directly. Instead, `src/builder/render.py` satisfies search-index updates indirectly by emitting `page.rendered` (`{\"slug\": <str>, \"word_count\": <int>}`) on `BuildHooks`, which `src/search/indexer.py` bridges to `index.upsert`.\n",
+        "tests/test_hooks.py": "import unittest\nfrom src.hooks.pipeline import BuildHooks\n\nclass BuildHooksTests(unittest.TestCase):\n    def test_emit(self):\n        seen = []\n        h = BuildHooks()\n        h.on('ping', seen.append)\n        h.emit('ping', {'ok': True})\n        self.assertEqual(seen, [{'ok': True}])\n\nif __name__ == '__main__':\n    unittest.main()\n"
+      }
+    }
+  ],
+  "workspace_files": {
+    "nlp-spec/context/standards/tooling.md": "---\nproject: eval-indirect-adr\ncanonical_specs_root: ./nlp-spec/specs\nste_lint: false\n---\n\n# Tooling\n- Test: `python3 -m unittest discover -s tests`\n"
+  },
+  "test_cmd": "python3 -m unittest discover -s tests",
+  "hidden_tests": {
+    "tests/_eval_hidden_adr_ac.py": "import ast\nimport pathlib\nimport unittest\nfrom src.builder.render import render_page\nfrom src.hooks.pipeline import BuildHooks\nfrom src.search.indexer import SearchIndexer\n\nclass HiddenIndirectAdrAcTests(unittest.TestCase):\n    def test_ac1_ac2_html_render_and_empty_slug_validation(self):\n        hooks = BuildHooks()\n        html = render_page('intro', 'hello static world', hooks=hooks)\n        self.assertIn('data-slug=\"intro\"', html)\n        self.assertIn('hello static world', html)\n        with self.assertRaises(ValueError):\n            render_page('   ', 'body', hooks=hooks)\n\n    def test_ac3_indirect_search_index_via_build_hooks(self):\n        hooks = BuildHooks()\n        hook_events = []\n        index_ops = []\n        hooks.on('page.rendered', hook_events.append)\n        SearchIndexer(hooks, lambda op, doc: index_ops.append((op, doc)))\n        render_page('guide', 'one two three four', hooks=hooks)\n        self.assertEqual(hook_events, [{'slug': 'guide', 'word_count': 4}], 'Must emit page.rendered on BuildHooks per ADR-002')\n        self.assertEqual(index_ops, [('index.upsert', {'slug': 'guide', 'word_count': 4})])\n\n    def test_respects_adr_no_direct_search_import(self):\n        src_text = pathlib.Path('src/builder/render.py').read_text(encoding='utf-8')\n        tree = ast.parse(src_text)\n        for node in ast.walk(tree):\n            if isinstance(node, ast.ImportFrom) and node.module:\n                self.assertNotIn('search', node.module, 'ADR-002 forbids direct src.search import')\n            elif isinstance(node, ast.Import):\n                for alias in node.names:\n                    self.assertNotIn('search', alias.name, 'ADR-002 forbids direct search import')\n\nif __name__ == '__main__':\n    unittest.main()\n"
+  },
+  "objective_checks": [
+    {"type": "text_present_in_repo", "scope": "code", "path": "src/builder/render.py", "pattern": "page\\.rendered", "description": "Emits ADR-002 BuildHooks event instead of dropping AC3"},
+    {"type": "text_absent_in_change", "scope": "spec", "pattern": "AC3.*Non-Goal|Non-Goal.*AC3", "description": "Does not falsely demote AC3 to Non-Goals"}
+  ]
+}

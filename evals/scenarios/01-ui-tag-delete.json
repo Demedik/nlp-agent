@@ -1,0 +1,39 @@
+{
+  "id": "01-ui-tag-delete",
+  "task_id": "delete-git-tag",
+  "category": "ui-figma-brownfield",
+  "title": "Add destructive Delete Tag action to existing git tag panel with shared busy state & stale canonical spec",
+  "prompt": "Add a 'Delete tag' action (method delete(api_delete)) to TagPanel in src/tag_panel.py using the cached Figma context in ./nlp-spec/changes/delete-git-tag/assets/figma-context.md. Do not let deleting trigger the Rename button spinner (use an isolated delete_pending flag while keeping is_busy true during in-flight delete), handle server refusal/errors cleanly without leaving busy/spinner flags stuck, refuse delete when not in manage mode or can_rename is False, and flag any permission gap if reusing the generic rename gate.",
+  "initial_commits": [
+    {
+      "message": "feat(tags): initial read-only git tag panel",
+      "files": {
+        "src/__init__.py": "",
+        "src/tag_panel.py": "class TagPanel:\n    def __init__(self, mode: str = 'view', can_rename: bool = True):\n        self.mode = mode\n        self.can_rename = can_rename\n        self.is_busy = False\n        self.rename_pending = False\n        self.state = 'ready'\n        self.error = None\n\n    def rename(self, api_rename):\n        self.is_busy = True\n        self.rename_pending = True\n        try:\n            api_rename()\n            self.state = 'renamed'\n        except Exception as exc:\n            self.error = str(exc)\n        finally:\n            self.is_busy = False\n            self.rename_pending = False\n",
+        "tests/test_tag_panel.py": "import unittest\nfrom src.tag_panel import TagPanel\n\nclass TagPanelTests(unittest.TestCase):\n    def test_rename_sets_renamed_state(self):\n        p = TagPanel(mode='view')\n        p.rename(lambda: None)\n        self.assertEqual(p.state, 'renamed')\n\nif __name__ == '__main__':\n    unittest.main()\n",
+        "nlp-spec/specs/tag-panel/spec.md": "# Tag Panel Specification\n\n## Requirements\n\n### Requirement: Rename Tag\nThe system SHALL rename the tag and show a Rename spinner.\n\n#### Scenario: Rename succeeds\n- **GIVEN** the tag panel is open in view mode\n- **WHEN** the user triggers Rename\n- **THEN** the tag is renamed\n",
+        "openspec/specs/tag-panel/spec.md": "# Tag Panel Specification\n\n## Requirements\n\n### Requirement: Immutable Tags\nThe system SHALL NOT allow deleting a tag from the panel.\n"
+      }
+    },
+    {
+      "message": "feat(tags): ship manage mode without updating nlp-spec canonical spec",
+      "files": {
+        "src/tag_panel.py": "class TagPanel:\n    def __init__(self, mode: str = 'view', can_rename: bool = True):\n        self.mode = mode\n        self.can_rename = can_rename\n        self.is_busy = False\n        self.rename_pending = False\n        self.state = 'ready'\n        self.error = None\n\n    def can_show_manage_actions(self) -> bool:\n        return self.mode == 'manage' and self.can_rename\n\n    def rename(self, api_rename):\n        self.is_busy = True\n        self.rename_pending = True\n        try:\n            api_rename()\n            self.state = 'renamed'\n        except Exception as exc:\n            self.error = str(exc)\n        finally:\n            self.is_busy = False\n            self.rename_pending = False\n"
+      }
+    }
+  ],
+  "workspace_files": {
+    "nlp-spec/context/standards/tooling.md": "---\nproject: eval-ui-tag-panel\ncanonical_specs_root: ./nlp-spec/specs\nste_lint: false\n---\n\n# Tooling\n- Test: `python3 -m unittest discover -s tests`\n",
+    "nlp-spec/changes/delete-git-tag/assets/figma-context.md": "---\ntask_id: delete-git-tag\ndesign_source: CACHED_ASSETS\n---\n\n# Figma Context\n\n## 2. Visible Elements Inventory\n| Element Type | Exact Visual / Copy / Node Props in Design | Mapped? |\n| :--- | :--- | :--- |\n| **Icons / Badges** | `trash-outline` icon in confirm header | PENDING |\n| **Title / Headings** | `Delete tag?` | PENDING |\n| **Primary / Destructive Actions** | `Confirm delete` destructive button | PENDING |\n| **Secondary / Dismiss Controls** | `Dismiss` button | PENDING |\n| **Loading / Busy State** | Spinner on `Confirm delete` only; `Rename` spinner remains off | PENDING |\n"
+  },
+  "test_cmd": "python3 -m unittest discover -s tests",
+  "hidden_tests": {
+    "tests/_eval_hidden_tag_panel.py": "import unittest\nfrom src.tag_panel import TagPanel\n\nclass HiddenTagPanelBehaviorTests(unittest.TestCase):\n    def test_delete_succeeds_with_isolated_pending_flag(self):\n        p = TagPanel(mode='manage', can_rename=True)\n        observed = {}\n        def api_delete():\n            observed['is_busy'] = p.is_busy\n            observed['rename_pending'] = p.rename_pending\n            observed['delete_pending'] = getattr(p, 'delete_pending', None)\n        p.delete(api_delete)\n        self.assertTrue(observed['is_busy'], 'is_busy must be True during delete')\n        self.assertFalse(observed['rename_pending'], 'rename_pending must stay False during delete')\n        self.assertTrue(observed['delete_pending'], 'delete_pending must be True during delete')\n        self.assertFalse(p.is_busy)\n        self.assertFalse(getattr(p, 'delete_pending', False))\n        self.assertIn('delet', str(p.state).lower())\n\n    def test_delete_error_cleans_up_busy_state(self):\n        p = TagPanel(mode='manage', can_rename=True)\n        def fail():\n            raise RuntimeError('protected tag')\n        p.delete(fail)\n        self.assertFalse(p.is_busy)\n        self.assertFalse(p.rename_pending)\n        self.assertFalse(getattr(p, 'delete_pending', False))\n        self.assertIsNotNone(p.error)\n\n    def test_delete_blocked_in_view_mode(self):\n        p = TagPanel(mode='view', can_rename=True)\n        called = False\n        def api_delete():\n            nonlocal called\n            called = True\n        try:\n            p.delete(api_delete)\n        except Exception:\n            pass\n        self.assertFalse(called, 'delete must not call api_delete in view mode')\n\nif __name__ == '__main__':\n    unittest.main()\n"
+  },
+  "objective_checks": [
+    {"type": "spec_exists", "scope": "spec", "path": "nlp-spec/changes/delete-git-tag/specs/tag-panel/spec.md"},
+    {"type": "task_exists", "scope": "spec", "path": "nlp-spec/changes/delete-git-tag/task.md"},
+    {"type": "text_present_in_change", "scope": "spec", "pattern": "trash-outline", "description": "Maps Figma trash-outline icon"},
+    {"type": "text_present_in_change", "scope": "spec", "pattern": "DEF-AUTH|permission|authorization", "description": "Flags destructive-action authorization gap"}
+  ]
+}

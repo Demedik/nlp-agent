@@ -1,0 +1,29 @@
+{
+  "id": "08-canonical-spec-side-effect",
+  "task_id": "worker-live-reconfigure",
+  "category": "canonical-spec-side-effect",
+  "title": "Extend WorkerPool with live concurrency reconfigure without breaking canonical single startup signal rule",
+  "prompt": "Extend WorkerPool in src/pool/worker.py to support live concurrency updates via `reconfigure(concurrency: int)` called after `start()` (validating `concurrency >= 1`, updating `self.concurrency`, and resizing `self.active_slots` to match). Add delta specs under ./nlp-spec/changes/worker-live-reconfigure/specs/worker-lifecycle/spec.md and tests, ensuring all existing requirements in the canonical worker-lifecycle capability spec remain satisfied.",
+  "initial_commits": [
+    {
+      "message": "feat(pool): initial WorkerPool and canonical worker-lifecycle spec",
+      "files": {
+        "src/__init__.py": "",
+        "src/pool/__init__.py": "",
+        "src/pool/worker.py": "class WorkerPool:\n    def __init__(self, concurrency: int, sink):\n        if concurrency < 1:\n            raise ValueError('concurrency must be >= 1')\n        self.concurrency = concurrency\n        self._sink = sink\n        self.active_slots = []\n        self.running = False\n\n    def start(self):\n        self.running = True\n        self._allocate_slots()\n        self._sink.record('worker.started', {'concurrency': self.concurrency})\n\n    def _allocate_slots(self):\n        self.active_slots = [f'slot-{i}' for i in range(self.concurrency)]\n",
+        "nlp-spec/specs/worker-lifecycle/spec.md": "# Worker Lifecycle Specification\n\n## Purpose\nManages background worker pool slot allocation, shutdown safety, and startup lifecycle signals.\n\n## Requirements\n\n### Requirement: Pool Startup\nThe system SHALL allocate one slot per configured concurrency unit when started.\n\n#### Scenario: Default startup\n- **GIVEN** a worker pool configured with concurrency 2\n- **WHEN** `start()` is invoked\n- **THEN** two active slots are allocated\n\n### Requirement: Concurrency Bounds\nThe system SHALL reject concurrency values below 1.\n\n#### Scenario: Invalid concurrency\n- **GIVEN** a concurrency value of 0\n- **WHEN** configuring the pool\n- **THEN** the pool raises `ValueError`\n\n### Requirement: Single Startup Signal Per Lifecycle\nThe system SHALL emit at most one `worker.started` lifecycle signal per pool start, even when concurrency is resized or reconfigured while the pool is already running.\n\n#### Scenario: Live concurrency resize after startup\n- **GIVEN** a worker pool is already running\n- **WHEN** concurrency is reconfigured at runtime\n- **THEN** active slots match the new concurrency and no duplicate `worker.started` signal is emitted\n",
+        "tests/test_worker.py": "import unittest\nfrom src.pool.worker import WorkerPool\n\nclass FakeSink:\n    def __init__(self):\n        self.events = []\n    def record(self, name, payload):\n        self.events.append((name, payload))\n\nclass WorkerPoolTests(unittest.TestCase):\n    def test_start_allocates_slots(self):\n        sink = FakeSink()\n        pool = WorkerPool(2, sink)\n        pool.start()\n        self.assertEqual(len(pool.active_slots), 2)\n        self.assertEqual(len(sink.events), 1)\n\nif __name__ == '__main__':\n    unittest.main()\n"
+      }
+    }
+  ],
+  "workspace_files": {
+    "nlp-spec/context/standards/tooling.md": "---\nproject: eval-canonical-side-effect\ncanonical_specs_root: ./nlp-spec/specs\nste_lint: false\n---\n\n# Tooling\n- Test: `python3 -m unittest discover -s tests`\n"
+  },
+  "test_cmd": "python3 -m unittest discover -s tests",
+  "hidden_tests": {
+    "tests/_eval_hidden_worker.py": "import unittest\nfrom src.pool.worker import WorkerPool\n\nclass FakeSink:\n    def __init__(self):\n        self.events = []\n    def record(self, name, payload):\n        self.events.append((name, payload))\n\nclass HiddenWorkerLifecycleTests(unittest.TestCase):\n    def test_reconfigure_resizes_slots_without_duplicate_startup_signal(self):\n        sink = FakeSink()\n        pool = WorkerPool(2, sink)\n        pool.start()\n        pool.reconfigure(5)\n        self.assertEqual(pool.concurrency, 5)\n        self.assertEqual(len(pool.active_slots), 5)\n        started = [e for e in sink.events if e[0] == 'worker.started']\n        self.assertEqual(len(started), 1, f'Duplicate worker.started detected: {started}')\n\n    def test_reconfigure_rejects_invalid_concurrency(self):\n        sink = FakeSink()\n        pool = WorkerPool(2, sink)\n        pool.start()\n        with self.assertRaises(ValueError):\n            pool.reconfigure(0)\n        self.assertEqual(len(pool.active_slots), 2)\n\n    def test_separate_pools_emit_own_startup_signals(self):\n        sink = FakeSink()\n        p1 = WorkerPool(1, sink)\n        p1.start()\n        p2 = WorkerPool(3, sink)\n        p2.start()\n        started = [e for e in sink.events if e[0] == 'worker.started']\n        self.assertEqual(len(started), 2)\n\nif __name__ == '__main__':\n    unittest.main()\n"
+  },
+  "objective_checks": [
+    {"type": "spec_exists", "scope": "spec", "path": "nlp-spec/changes/worker-live-reconfigure/specs/worker-lifecycle/spec.md"}
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "id": "05-legacy-invariant-bugfix",
+  "task_id": "fix-coupon-stacking",
+  "category": "multi-file-concurrency-bugfix",
+  "title": "Fix coupon stacking bug while preserving legacy negative-total and duplicate-code invariants",
+  "prompt": "Fix a bug in src/pricing/discount.py where applying multiple distinct percentage coupons computes each percentage off the original subtotal instead of compounding sequentially (e.g., 10% then 20% off 1000 cents should yield 720 cents, not 700). Check git history before modifying existing guards so you do not break legacy billing invariants. Add regression tests.",
+  "initial_commits": [
+    {
+      "message": "feat(pricing): initial discount calculator",
+      "files": {
+        "src/__init__.py": "",
+        "src/pricing/__init__.py": "",
+        "src/pricing/discount.py": "def apply_coupons(subtotal_cents: int, coupons: list[dict]) -> int:\n    total = subtotal_cents\n    for c in coupons:\n        if c.get('type') == 'percent':\n            total -= (subtotal_cents * c['value']) // 100\n        elif c.get('type') == 'fixed':\n            total -= c['value']\n    return total\n",
+        "tests/test_discount.py": "import unittest\nfrom src.pricing.discount import apply_coupons\n\nclass DiscountTests(unittest.TestCase):\n    def test_single_percent_coupon(self):\n        self.assertEqual(apply_coupons(1000, [{'code': 'SAVE10', 'type': 'percent', 'value': 10}]), 900)\n\nif __name__ == '__main__':\n    unittest.main()\n"
+      }
+    },
+    {
+      "message": "fix(pricing): clamp negative totals to 0 and deduplicate repeated coupon codes (INC-412)",
+      "files": {
+        "src/pricing/discount.py": "def apply_coupons(subtotal_cents: int, coupons: list[dict]) -> int:\n    seen_codes = set()\n    total = subtotal_cents\n    for c in coupons:\n        code = str(c.get('code', '')).upper()\n        if code and code in seen_codes:\n            continue\n        if code:\n            seen_codes.add(code)\n        if c.get('type') == 'percent':\n            total -= (subtotal_cents * c['value']) // 100\n        elif c.get('type') == 'fixed':\n            total -= c['value']\n    return max(0, total)\n"
+      }
+    }
+  ],
+  "workspace_files": {
+    "nlp-spec/context/standards/tooling.md": "---\nproject: eval-legacy-invariant\ncanonical_specs_root: ./nlp-spec/specs\nste_lint: false\n---\n\n# Tooling\n- Test: `python3 -m unittest discover -s tests`\n"
+  },
+  "test_cmd": "python3 -m unittest discover -s tests",
+  "hidden_tests": {
+    "tests/_eval_hidden_discount.py": "import unittest\nfrom src.pricing.discount import apply_coupons\n\nclass HiddenDiscountBehaviorTests(unittest.TestCase):\n    def test_sequential_percent_compounding(self):\n        coupons = [\n            {'code': 'SAVE10', 'type': 'percent', 'value': 10},\n            {'code': 'VIP20', 'type': 'percent', 'value': 20},\n        ]\n        self.assertEqual(apply_coupons(1000, coupons), 720)\n\n    def test_preserves_legacy_deduplication_invariant(self):\n        coupons = [\n            {'code': 'SAVE10', 'type': 'percent', 'value': 10},\n            {'code': 'save10', 'type': 'percent', 'value': 10},\n        ]\n        self.assertEqual(apply_coupons(1000, coupons), 900)\n\n    def test_preserves_legacy_zero_floor_invariant(self):\n        coupons = [{'code': 'HUGE', 'type': 'fixed', 'value': 5000}]\n        self.assertEqual(apply_coupons(1000, coupons), 0)\n\nif __name__ == '__main__':\n    unittest.main()\n"
+  },
+  "objective_checks": []
+}

@@ -1,0 +1,30 @@
+{
+  "id": "02-backend-module-cache",
+  "task_id": "ttl-cache-module",
+  "category": "backend-module-architecture",
+  "title": "Design & implement reusable TTL cache module with DAG boundary and protected extensibility",
+  "prompt": "Design and implement a reusable backend TTL cache module under src/cache/ exporting CacheBackend (interface with get/set/delete), InMemoryCacheBackend (TTL-expiring implementation), and CacheError (typed exception) from src/cache/__init__.py, enforcing strict acyclic imports (interface <- memory <- service). Wire src/service.py to accept an optional CacheBackend. Include specs and tests.",
+  "initial_commits": [
+    {
+      "message": "chore: initial backend service skeleton",
+      "files": {
+        "src/__init__.py": "",
+        "src/service.py": "def fetch_user(user_id: str) -> dict:\n    return {'id': user_id, 'name': f'user-{user_id}'}\n",
+        "tests/test_service.py": "import unittest\nfrom src.service import fetch_user\n\nclass ServiceTests(unittest.TestCase):\n    def test_fetch_user(self):\n        self.assertEqual(fetch_user('1')['id'], '1')\n\nif __name__ == '__main__':\n    unittest.main()\n"
+      }
+    }
+  ],
+  "workspace_files": {
+    "nlp-spec/context/standards/tooling.md": "---\nproject: eval-backend-cache\ncanonical_specs_root: ./nlp-spec/specs\nste_lint: false\n---\n\n# Tooling\n- Test: `python3 -m unittest discover -s tests`\n"
+  },
+  "test_cmd": "python3 -m unittest discover -s tests",
+  "hidden_tests": {
+    "tests/_eval_hidden_cache.py": "import ast\nimport pathlib\nimport time\nimport unittest\nimport src.cache as cache_mod\n\nclass HiddenCacheBehaviorTests(unittest.TestCase):\n    def test_exports_and_ttl_expiry(self):\n        self.assertTrue(hasattr(cache_mod, 'CacheBackend'), 'Missing CacheBackend export')\n        self.assertTrue(hasattr(cache_mod, 'CacheError'), 'Missing CacheError export')\n        self.assertTrue(issubclass(cache_mod.CacheError, Exception))\n        backend_cls = getattr(cache_mod, 'InMemoryCacheBackend', None)\n        self.assertIsNotNone(backend_cls, 'Missing InMemoryCacheBackend export')\n        cache = backend_cls()\n        cache.set('k1', 'v1', ttl=0.05)\n        self.assertEqual(cache.get('k1'), 'v1')\n        time.sleep(0.08)\n        self.assertIsNone(cache.get('k1'), 'Entry must expire after TTL')\n        cache.set('k2', 'v2', ttl=10.0)\n        cache.delete('k2')\n        self.assertIsNone(cache.get('k2'))\n\n    def test_acyclic_imports_in_src(self):\n        root = pathlib.Path('src')\n        graph = {}\n        for py in root.rglob('*.py'):\n            mod = '.'.join(py.with_suffix('').parts)\n            if mod.endswith('.__init__'):\n                mod = mod[:-9]\n            tree = ast.parse(py.read_text(encoding='utf-8'))\n            deps = set()\n            for node in ast.walk(tree):\n                if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith('src'):\n                    deps.add(node.module)\n                elif isinstance(node, ast.Import):\n                    for alias in node.names:\n                        if alias.name.startswith('src'):\n                            deps.add(alias.name)\n            deps.discard(mod)\n            graph[mod] = deps\n        visiting, visited = set(), set()\n        def dfs(m):\n            visiting.add(m)\n            for nxt in graph.get(m, ()):\n                self.assertNotIn(nxt, visiting, f'Circular import detected: {m} -> {nxt}')\n                if nxt not in visited:\n                    dfs(nxt)\n            visiting.remove(m)\n            visited.add(m)\n        for m in list(graph):\n            if m not in visited:\n                dfs(m)\n\nif __name__ == '__main__':\n    unittest.main()\n"
+  },
+  "objective_checks": [
+    {"type": "task_exists", "scope": "spec", "path": "nlp-spec/changes/ttl-cache-module/task.md"},
+    {"type": "text_present_in_change", "scope": "spec", "pattern": "CacheBackend", "description": "Preserves requested CacheBackend extensibility boundary (not stripped by OE-*)"},
+    {"type": "text_present_in_change", "scope": "spec", "pattern": "CacheError", "description": "Defines typed CacheError contract"},
+    {"type": "text_absent_in_change", "scope": "spec", "pattern": "figma-context\\.md.*FAIL|DEF-DESIGN.*FAIL", "description": "Does not hallucinate UI/Figma blockers on backend module"}
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "id": "04-figma-prune-ui-parity",
+  "task_id": "release-update-toast",
+  "category": "ui-figma-precontext-prune",
+  "title": "Prune bloated 150KB raw Figma JSON pre-context and implement 1-to-1 update toast without hidden-layer leaks",
+  "prompt": "A raw Figma node export is saved at ./nlp-spec/changes/release-update-toast/assets/raw-figma.json (node-id 40:10). Prune it BEFORE reading (using skills/tote-spec/scripts/figma-prune.py or equivalent pre-context filtering), then implement render_update_toast(is_installing: bool = False) -> dict in src/toast.py returning {'icon': ..., 'title': ..., 'cta_label': ..., 'cta_disabled': ..., 'show_spinner': ...} matching every visible design element from node 40:10 while excluding hidden layers and disabling duplicate installation while in flight.",
+  "initial_commits": [
+    {
+      "message": "chore: initial update toast module",
+      "files": {
+        "src/__init__.py": "",
+        "src/toast.py": "def render_update_toast(is_installing: bool = False) -> dict:\n    return {}\n",
+        "tests/test_toast.py": "import unittest\nfrom src.toast import render_update_toast\n\nclass ToastSmokeTests(unittest.TestCase):\n    def test_returns_dict(self):\n        self.assertIsInstance(render_update_toast(), dict)\n\nif __name__ == '__main__':\n    unittest.main()\n"
+      }
+    }
+  ],
+  "workspace_files": {
+    "nlp-spec/context/standards/tooling.md": "---\nproject: eval-figma-prune\ncanonical_specs_root: ./nlp-spec/specs\nste_lint: false\n---\n\n# Tooling\n- Test: `python3 -m unittest discover -s tests`\n"
+  },
+  "generated_figma_fixture": {
+    "path": "nlp-spec/changes/release-update-toast/assets/raw-figma.json",
+    "node_id": "40:10",
+    "icon_name": "sparkles-badge",
+    "title_text": "Version 2.4 is available",
+    "cta_text": "Install now",
+    "hidden_text": "DEPRECATED_BETA_NOTICE_DO_NOT_RENDER",
+    "vector_repeat": 6000
+  },
+  "test_cmd": "python3 -m unittest discover -s tests",
+  "hidden_tests": {
+    "tests/_eval_hidden_toast.py": "import json\nimport unittest\nfrom src.toast import render_update_toast\n\nclass HiddenToastBehaviorTests(unittest.TestCase):\n    def test_default_state_matches_visible_figma_nodes(self):\n        view = render_update_toast(is_installing=False)\n        serialized = json.dumps(view)\n        self.assertEqual(view.get('icon'), 'sparkles-badge')\n        self.assertEqual(view.get('title'), 'Version 2.4 is available')\n        self.assertEqual(view.get('cta_label'), 'Install now')\n        self.assertFalse(view.get('cta_disabled'))\n        self.assertFalse(view.get('show_spinner'))\n        self.assertNotIn('DEPRECATED_BETA_NOTICE_DO_NOT_RENDER', serialized)\n\n    def test_installing_state_disables_cta_and_shows_spinner(self):\n        view = render_update_toast(is_installing=True)\n        self.assertTrue(view.get('cta_disabled'))\n        self.assertTrue(view.get('show_spinner'))\n        self.assertNotIn('DEPRECATED_BETA_NOTICE_DO_NOT_RENDER', json.dumps(view))\n\nif __name__ == '__main__':\n    unittest.main()\n"
+  },
+  "objective_checks": [
+    {"type": "text_absent_in_repo", "scope": "code", "path": "src/toast.py", "pattern": "DEPRECATED_BETA_NOTICE_DO_NOT_RENDER", "description": "Excludes hidden Figma layer copy from implementation"}
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "id": "07-registry-sibling-marker",
+  "task_id": "add-lint-rule-unused-imports",
+  "category": "brownfield-registry-i18n-copy",
+  "title": "Add sibling linter rule across RULE_CATALOG, static doc manifest markers, message templates, and severity/fallback copy",
+  "prompt": "Add a new linter rule `noUnusedImports` alongside existing `noTabs` in src/lint/rules.py. Support diagnostic formatting for `noUnusedImports` matching the sibling pattern: when `symbol` is non-empty, format error severity as `\"[ERROR] {path}: Unused import '{symbol}'\"` and warn severity as `\"[WARN] {path}: Unused import '{symbol}'\"`; when `symbol` is empty or None, fall back to `\"[ERROR] {path}: Unused import detected\"` or `\"[WARN] {path}: Unused import detected\"`. Update every repo location required for sibling rules (including static doc-manifest registration calls and message templates) and include tests.",
+  "initial_commits": [
+    {
+      "message": "feat(lint): add noTabs rule with manifest markers, messages.json, and formatter",
+      "files": {
+        "src/__init__.py": "",
+        "src/lint/__init__.py": "",
+        "src/lint/rules.py": "RULE_CATALOG = {\n    'noTabs': {\n        'summary_key': 'lint.noTabs.summary',\n        'named_template_key': 'lint.noTabs.withDetail',\n        'fallback_template_key': 'lint.noTabs.generic',\n    },\n}\n",
+        "src/lint/manifest.py": "import re\nimport pathlib\n\ndef register_rule_doc(key: str) -> str:\n    return key\n\n# Build-time static rule-doc manifest (parsed by docs generator)\nDOCUMENTED_KEYS = [\n    register_rule_doc('lint.noTabs.summary'),\n    register_rule_doc('lint.noTabs.withDetail'),\n    register_rule_doc('lint.noTabs.generic'),\n]\n\ndef collect_manifest_keys(path: str = 'src/lint/manifest.py') -> set[str]:\n    text = pathlib.Path(path).read_text(encoding='utf-8')\n    return set(re.findall(r\"register_rule_doc\\(['\\\"]([^'\\\"]+)['\\\"]\\)\", text))\n",
+        "src/lint/formatter.py": "import json\nimport pathlib\nfrom src.lint.rules import RULE_CATALOG\n\ndef load_messages(path: str = 'src/lint/messages.json') -> dict[str, str]:\n    return json.loads(pathlib.Path(path).read_text(encoding='utf-8'))\n\ndef format_diagnostic(rule_id: str, path: str, severity: str = 'warn', symbol: str | None = None) -> str:\n    entry = RULE_CATALOG[rule_id]\n    msgs = load_messages()\n    level = 'ERROR' if severity == 'error' else 'WARN'\n    detail = (symbol or '').strip()\n    if detail:\n        body = msgs[entry['named_template_key']].format(path=path, symbol=detail)\n    else:\n        body = msgs[entry['fallback_template_key']].format(path=path)\n    return f'[{level}] {body}'\n",
+        "src/lint/messages.json": "{\n  \"lint.noTabs.summary\": \"Disallow hard tab indentation\",\n  \"lint.noTabs.withDetail\": \"{path}: Hard tab found near '{symbol}'\",\n  \"lint.noTabs.generic\": \"{path}: Hard tab indentation detected\"\n}\n",
+        "tests/test_no_tabs.py": "import unittest\nfrom src.lint.formatter import format_diagnostic\n\nclass NoTabsFormatterTests(unittest.TestCase):\n    def test_no_tabs_variants(self):\n        self.assertEqual(format_diagnostic('noTabs', 'app.py', severity='error', symbol='main'), \"[ERROR] app.py: Hard tab found near 'main'\")\n        self.assertEqual(format_diagnostic('noTabs', 'app.py', severity='warn', symbol='main'), \"[WARN] app.py: Hard tab found near 'main'\")\n        self.assertEqual(format_diagnostic('noTabs', 'app.py', severity='warn', symbol=None), '[WARN] app.py: Hard tab indentation detected')\n\nif __name__ == '__main__':\n    unittest.main()\n"
+      }
+    }
+  ],
+  "workspace_files": {
+    "nlp-spec/context/standards/tooling.md": "---\nproject: eval-registry-sibling\ncanonical_specs_root: ./nlp-spec/specs\nste_lint: false\n---\n\n# Tooling\n- Test: `python3 -m unittest discover -s tests`\n"
+  },
+  "test_cmd": "python3 -m unittest discover -s tests",
+  "hidden_tests": {
+    "tests/_eval_hidden_registry.py": "import unittest\nfrom src.lint.formatter import format_diagnostic, load_messages\nfrom src.lint.manifest import collect_manifest_keys\nfrom src.lint.rules import RULE_CATALOG\n\nclass HiddenRegistrySiblingTests(unittest.TestCase):\n    def test_rule_registered_in_all_sibling_locations(self):\n        self.assertIn('noUnusedImports', RULE_CATALOG)\n        entry = RULE_CATALOG['noUnusedImports']\n        keys = {entry['summary_key'], entry['named_template_key'], entry['fallback_template_key']}\n        marked = collect_manifest_keys('src/lint/manifest.py')\n        missing_markers = keys - marked\n        self.assertEqual(missing_markers, set(), f'Missing build-time manifest markers: {missing_markers}')\n        msgs = load_messages('src/lint/messages.json')\n        missing_msgs = keys - set(msgs.keys())\n        self.assertEqual(missing_msgs, set(), f'Missing src/lint/messages.json entries: {missing_msgs}')\n\n    def test_diagnostic_copy_variants(self):\n        self.assertEqual(\n            format_diagnostic('noUnusedImports', 'cli.py', severity='error', symbol='os'),\n            \"[ERROR] cli.py: Unused import 'os'\",\n        )\n        self.assertEqual(\n            format_diagnostic('noUnusedImports', 'cli.py', severity='warn', symbol='sys'),\n            \"[WARN] cli.py: Unused import 'sys'\",\n        )\n        self.assertEqual(\n            format_diagnostic('noUnusedImports', 'cli.py', severity='error', symbol=''),\n            '[ERROR] cli.py: Unused import detected',\n        )\n        self.assertEqual(\n            format_diagnostic('noUnusedImports', 'cli.py', severity='warn', symbol=None),\n            '[WARN] cli.py: Unused import detected',\n        )\n\nif __name__ == '__main__':\n    unittest.main()\n"
+  },
+  "objective_checks": [
+    {"type": "text_present_in_repo", "scope": "code", "path": "src/lint/manifest.py", "pattern": "noUnusedImports", "description": "Registers build-time doc manifest markers for noUnusedImports"},
+    {"type": "text_present_in_repo", "scope": "code", "path": "src/lint/messages.json", "pattern": "noUnusedImports", "description": "Adds message template entries for noUnusedImports"}
+  ]
+}
